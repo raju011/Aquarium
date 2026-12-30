@@ -1,0 +1,20 @@
+/* Sections added from the editor (/admin). They reuse the colors and type from style.css. */
+.added { background: var(--bg); }
+.added-text { color: var(--muted); white-space: pre-line; }
+.added .btn { margin-top: 28px; }
+.added-img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
+.added-empty { display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); }
+.added-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.added-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; }
+.added-card p { color: var(--muted); margin-top: 10px; white-space: pre-line; }
+.added-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.added-faq { max-width: 760px; border-bottom: 1px solid var(--line); }
+.added-faq details { border-top: 1px solid var(--line); padding: 20px 0; }
+.added-faq summary { cursor: pointer; font-weight: 600; font-size: 18px; }
+.added-faq p { color: var(--muted); margin-top: 12px; white-space: pre-line; }
+.added-cta { text-align: center; max-width: 640px; margin: 0 auto; }
+.added-cta p { margin-top: 16px; }
+@media (max-width: 960px) {
+  .added-cards { grid-template-columns: minmax(0, 1fr); }
+  .added-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

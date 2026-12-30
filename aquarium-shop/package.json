@@ -1,0 +1,7 @@
+{
+  "name": "site-editor",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "dependencies": { "parse5": "^8.0.0" }
+}
