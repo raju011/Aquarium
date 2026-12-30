@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { checkLogin, clearCookie, sessionCookie, signedIn, tooManyTries } from "./_lib/auth.js";
 import { COLORS, PAGE, repoPath, settings, STYLES, UPLOADS } from "./_lib/config.js";
 import { github, Problem } from "./_lib/github.js";
-import { applyChanges, applyColors, decorate, describe, readColors } from "./_lib/html.js";
+import { applyChanges, applyColors, describe, readColors, sceneHtml } from "./_lib/html.js";
 
 const PAGE_PATH = repoPath(PAGE), STYLES_PATH = repoPath(STYLES);
 const json = (data, status = 200, headers = {}) =>
@@ -33,7 +33,7 @@ export const GET = run(async (req, q, s) => {
   }
   if (a === "page") {
     const html = await gh.file(PAGE_PATH, needSha(q.get("ref")));
-    return new Response(decorate(html.toString()), {
+    return new Response(sceneHtml(html.toString(), q.get("scene")), {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "SAMEORIGIN" },
     });
   }
@@ -97,6 +97,15 @@ export const POST = run(async (req, q, s) => {
     if (!files.length) throw new Problem(400, "There is nothing new to publish.");
     const note = String(body.note || "").replace(/\s+/g, " ").trim().slice(0, 100);
     return json({ sha: await gh.commit({ files, message: note || "Update the site from the editor", parent }) });
+  }
+
+  if (a === "preview") {
+    // The page as it would be published. New images stay as upload:<id>; the browser fills them in.
+    const base = needSha(body.base);
+    const [html, css] = await Promise.all([gh.file(PAGE_PATH, base), gh.file(STYLES_PATH, base)]);
+    const page = applyChanges(html.toString(), body.changes || {}, (v) => v);
+    const colors = applyColors(css.toString(), body.changes?.colors || {}, COLORS).match(/:root\s*\{[^}]*\}/)[0];
+    return json({ html: page.replace(/<head>/i, () => "<head><base href=\"/\">").replace(/<\/head>/i, () => `<style>${colors}</style></head>`) });
   }
 
   if (a === "restore") {

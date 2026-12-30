@@ -1,0 +1,51 @@
+/* The editor's own screens. Everything is under .ed-, because Puck copies these styles into the page view too. */
+.ed, .ed-dialog { font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: #16191d; --ed-line: #d9dde2; --ed-soft: #5f6872; --ed-blue: #1d4ed8; --ed-red: #b3261e; }
+.ed *, .ed-dialog * { box-sizing: border-box; }
+.ed-full { height: 100vh; height: 100dvh; }
+.ed-center { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: #f3f5f7; margin: 0; }
+.ed-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--ed-line); border-radius: 7px; background: #fff; color: inherit; font: inherit; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.ed-btn:hover { background: #f0f2f5; }
+.ed-btn:disabled { opacity: .5; cursor: default; }
+.ed-btn-main { background: var(--ed-blue); border-color: var(--ed-blue); color: #fff; font-weight: 600; }
+.ed-btn-main:hover { background: #1a43b8; }
+.ed-status { color: var(--ed-soft); font-size: 12.5px; white-space: nowrap; }
+.ed-login { width: min(360px, 100%); display: grid; gap: 16px; padding: 28px; background: #fff; border: 1px solid var(--ed-line); border-radius: 12px; }
+.ed-login h1 { font-size: 20px; margin: 0; }
+.ed-login label { display: grid; gap: 6px; font-weight: 500; }
+.ed-input { width: 100%; height: 38px; padding: 0 11px; border: 1px solid #c6ccd3; border-radius: 7px; background: #fff; color: inherit; font: inherit; }
+.ed-error { color: var(--ed-red); margin: 0; }
+.ed-search { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 0 11px; border: 1px solid #c6ccd3; border-radius: 8px; background: #fff; color: var(--ed-soft); }
+.ed-search input { flex: 1; min-width: 0; height: 36px; border: 0; outline: 0; background: none; color: #16191d; font: inherit; }
+.ed-search:focus-within { outline: 2px solid var(--ed-blue); }
+.ed-block { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--ed-line); border-radius: 8px; background: #fff; color: #16191d; font-size: 14px; cursor: grab; }
+.ed-block:hover { border-color: #97a1ac; }
+.ed-block span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-block svg { flex: none; color: var(--ed-soft); }
+.ed-color { display: flex; align-items: center; gap: 10px; }
+.ed-color input[type=color] { width: 40px; height: 36px; padding: 2px; border: 1px solid #c6ccd3; border-radius: 7px; background: #fff; cursor: pointer; }
+.ed-image { display: grid; gap: 8px; }
+.ed-image img { width: 100%; max-height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid var(--ed-line); }
+.ed-image div { display: flex; gap: 8px; }
+.ed-dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 0; border-radius: 12px; padding: 22px; box-shadow: 0 20px 60px #0004; }
+.ed-dialog::backdrop { background: #0f131880; }
+.ed-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+.ed-dialog p { margin: 0 0 14px; color: var(--ed-soft); }
+.ed-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.ed-version { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--ed-line); }
+.ed-version div { flex: 1; min-width: 0; }
+.ed-version b { display: block; }
+.ed-version small { color: var(--ed-soft); }
+.ed-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 9999; max-width: min(520px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 9px; background: #16191d; color: #fff; box-shadow: 0 8px 30px #0003; }
+.ed-toast-bad { background: var(--ed-red); }
+/* inside the page view */
+.ed-scene { position: relative; }
+.ed-scene iframe { display: block; width: 100%; height: 760px; border: 0; background: var(--bg, #020c0e); pointer-events: none; }
+.ed-scrub { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 9px 16px; border-radius: 999px; background: #0d1418e0; color: #fff; font: 500 13px system-ui, sans-serif; white-space: nowrap; }
+.ed-scrub input { width: 170px; accent-color: #fff; cursor: pointer; }
+.ed-page .nav { position: relative; opacity: 1; transform: none; pointer-events: auto; background: var(--bg); border-bottom: 1px solid var(--line); }
+.ed-page { background: var(--bg); min-height: 100vh; }
+.ed-page details > *:not(summary) { display: block; }
+.ed-page details::details-content { content-visibility: visible; block-size: auto; }
+.ed-page .bk-noimg { position: relative; min-height: 120px; }
+.ed-page .bk-noimg::after { content: "Choose an image or video on the right"; position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; font-size: 14px; color: var(--muted); border: 1px dashed var(--muted); border-radius: inherit; }
+@media (max-width: 1100px) { .ed-hide { display: none; } }

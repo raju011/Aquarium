@@ -1,0 +1,8 @@
+{
+  "name": "site-editor-source",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "@puckeditor/core": "0.24.2", "lucide-react": "^1.97.0", "react": "19.3.1", "react-dom": "19.3.1" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

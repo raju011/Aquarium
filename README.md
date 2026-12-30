@@ -28,7 +28,9 @@ On Vercel, import this repository and set **Root Directory** to `aquarium-shop`.
 
 The client signs in at `/admin`, edits the page, and presses Publish. Each publish is one commit on `main`, and Vercel puts it live.
 
-They can change text, links, colors, and the Google title and description, add and arrange new sections, and go back to an older version. The two 3D sections can be edited but not moved or removed.
+They drag blocks onto the page, edit text, links, images and colors, preview, publish, and go back to an older version. The two 3D sections can be edited but not moved or removed.
+
+Blocks are defined in `editor/src/blocks.jsx` and styled in `aquarium-shop/css/sections.css`. After changing anything in `editor/`, run `npm install && npm run build` there and commit the result. Files in `aquarium-shop/admin/app.*` and `aquarium-shop/api/_lib/blocks.js` are built, so don't edit them by hand.
 
 **Settings in Vercel** (Project → Settings → Environment Variables, Production only, then redeploy):
 

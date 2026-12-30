@@ -1,7 +1,9 @@
 // Reads the page into editable pieces and writes changes back.
 // Edits replace only the exact characters that changed, so the rest of the file stays byte for byte the same.
 import { parse } from "parse5";
-import { safeLink, sectionHtml, TYPES } from "../../admin/sections.js";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BlockView, cleanBlock, mapImages, safeLink, setImageResolver } from "./blocks.js";
 import { Problem } from "./github.js";
 
 const SKIP = new Set(["script", "style", "svg", "noscript", "template", "canvas"]);
@@ -9,11 +11,12 @@ const attr = (n, name) => n.attrs?.find((a) => a.name === name)?.value;
 const escText = (v) => v.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
 const escAttr = (v) => v.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const plain = (n) => (n.nodeName === "#text" ? n.value : SKIP.has(n.tagName) ? "" : (n.childNodes || []).map(plain).join(" "));
+const DATA_ID = "site-editor-data";      // the blocks, kept in the page as JSON so they can be edited again
 const tidy = (v) => v.replace(/\s+/g, " ").trim();
 
 function read(source) {
   const doc = parse(source, { sourceCodeLocationInfo: true });
-  const page = { elements: [], items: new Map(), groups: [], sections: [], title: null, description: null };
+  const page = { elements: [], items: new Map(), groups: [], sections: [], title: null, description: null, store: null, styles: [], chrome: {} };
   let n = 0;
   const groups = new Map();
   const addTo = (key, label, item) => {
@@ -37,17 +40,24 @@ function read(source) {
       page.description = { id: `a${node.ceId}.content`, kind: "attr", name: "content", value: attr(node, "content") || "", node };
       page.items.set(page.description.id, page.description);
     }
+    if (tag === "link" && attr(node, "rel") === "stylesheet") page.styles.push(attr(node, "href"));
+    if (tag === "script" && attr(node, "id") === DATA_ID) page.store = node;
     if (SKIP.has(tag)) return;
+    // Blocks made in the editor: rebuilt from their data on every publish.
+    if (node.parentNode?.tagName === "main" && tag === "div" && attr(node, "data-added") !== undefined) {
+      page.sections.push({ id: `s${node.ceId}`, block: true, node });
+      return;
+    }
 
+    if (tag === "header") page.chrome.header ??= node;
+    if (tag === "footer") page.chrome.footer ??= node;
     if (tag === "header") area = { key: "header", label: "Top menu" };
     if (tag === "footer") area = { key: "footer", label: "Footer" };
     if (tag === "section" && node.parentNode?.tagName === "main") {
       const id = `s${node.ceId}`;
       const heading = (function find(x) { for (const c of x.childNodes || []) { if (/^h[1-3]$/.test(c.tagName || "")) return c; const r = find(c); if (r) return r; } })(node);
       const label = tidy(heading ? plain(heading) : attr(node, "id") || "Section").slice(0, 60);
-      const added = attr(node, "data-added");
-      // Built-in sections are tied to the 3D scripts, so they can be edited but not removed or reordered.
-      page.sections.push({ id, label, locked: added === undefined, type: TYPES[added]?.label || "Built in", node });
+      page.sections.push({ id, key: attr(node, "id") || id, label, node });
       area = { key: id, label };
     }
     if (area && tag === "img") addTo(area.key, area.label, { id: `a${node.ceId}.src`, kind: "image", name: "src", value: attr(node, "src") || "", node });
@@ -67,15 +77,34 @@ function read(source) {
 
 const publicItem = ({ node, ...rest }) => rest;
 
-/** Everything the editor screen needs to list the page's content. */
+/** Everything the editor screen needs: texts by area, the order of the page, and the blocks. */
 export function describe(source) {
   const p = read(source);
+  const markup = (node) => node && decorate(source, null, node.sourceCodeLocation);
   return {
     title: p.title && publicItem(p.title),
     description: p.description && publicItem(p.description),
     groups: p.groups.map((g) => ({ ...g, items: g.items.map(publicItem) })),
-    sections: p.sections.map(publicItem),
+    styles: p.styles,
+    header: markup(p.chrome.header),
+    footer: markup(p.chrome.footer),
+    scenes: p.sections.filter((s) => !s.block).map(({ id, key, label }) => ({ id, key, label })),
+    content: readContent(p),
   };
+}
+
+/** The page's order, with the built-in scenes as { type: "Scene" } entries. */
+function readContent(p) {
+  const scenes = p.sections.filter((s) => !s.block);
+  const scene = (s) => ({ type: "Scene", props: { id: s.key } });
+  let saved = [];
+  try { saved = JSON.parse(plain({ childNodes: p.store?.childNodes || [] }) || "[]"); } catch { /* damaged data: show the scenes only */ }
+  if (!Array.isArray(saved)) saved = [];
+  // A developer may have added or removed a built-in section since the last publish.
+  const known = new Set(scenes.map((s) => s.key));
+  const out = saved.filter((b) => b?.type !== "Scene" || known.has(b.props?.id));
+  const placed = new Set(out.filter((b) => b.type === "Scene").map((b) => b.props.id));
+  return [...out, ...scenes.filter((s) => !placed.has(s.key)).map(scene)];
 }
 
 function replaceAll(source, edits, from = 0, to = source.length) {
@@ -87,38 +116,48 @@ function replaceAll(source, edits, from = 0, to = source.length) {
   return out + source.slice(at, to);
 }
 
-/** The page as shown inside the editor: same HTML, with ids and the editing script added. */
-export function decorate(source) {
+/** HTML with an id on every element. only: keep just one built-in section, to show it as a block in the editor. */
+function decorate(source, only, range) {
   const p = read(source);
   const edits = p.elements.map((el) => {
     const loc = el.sourceCodeLocation.startTag || el.sourceCodeLocation;
     const at = loc.startOffset + 1 + el.tagName.length;
     return { start: at, end: at, text: ` data-ce="${el.ceId}"` };
   });
+  if (range) return replaceAll(source, edits, range.startOffset, range.endOffset);
+  const scene = p.sections.find((s) => s.key === only && !s.block);
+  if (!scene) throw new Problem(404, "No such section.");
+  const others = p.sections.filter((s) => s !== scene);
   const head = p.elements.find((e) => e.tagName === "head").sourceCodeLocation.startTag.endOffset;
-  edits.push({ start: head, end: head, text: '<base href="/"><script src="/admin/frame.js"></script>' });
+  const hide = [...others.map((s) => `[data-ce="${s.node.ceId}"]`), "body>header", "body>footer"].join(",");
+  edits.push({ start: head, end: head, text: `<base href="/"><style>${hide}{display:none!important}html{scrollbar-width:none;scroll-behavior:auto!important}</style><script src="/admin/frame.js"></script>` });
+  // js/<section id>.js draws that section, so skip the ones that belong to hidden sections.
+  const skip = new Set(others.map((s) => `js/${s.key}.js`));
+  for (const el of p.elements) if (el.tagName === "script" && skip.has(attr(el, "src"))) {
+    const loc = el.sourceCodeLocation;
+    for (let i = edits.length - 1; i >= 0; i--) if (edits[i].start >= loc.startOffset && edits[i].end <= loc.endOffset) edits.splice(i, 1);
+    edits.push({ start: loc.startOffset, end: loc.endOffset, text: "" });
+  }
   return replaceAll(source, edits);
 }
+export const sceneHtml = (source, key) => decorate(source, key);
 
-/** Applies a client's changes and returns the new page source. */
+/** Applies { items: {id: text}, content: [blocks and scenes] } and returns the new page source. */
 export function applyChanges(source, changes, imagePath) {
   const p = read(source);
   const edits = [];
-  const value = (v, max = 5000) => {
-    if (typeof v !== "string") throw new Problem(400, "A change was not readable.");
-    return v.replace(/\r/g, "").slice(0, max);
-  };
-
   for (const [id, raw] of Object.entries(changes.items || {})) {
     const item = p.items.get(id);
     if (!item) throw new Problem(409, "The page changed since you opened it. Reload to continue.");
+    if (typeof raw !== "string") throw new Problem(400, "A change was not readable.");
+    let v = raw.replace(/\r/g, "").slice(0, 5000);
     const loc = item.node.sourceCodeLocation;
     if (item.kind === "text") {
       const old = source.slice(loc.startOffset, loc.endOffset);
       const [lead] = old.match(/^\s*/), [trail] = old.match(/\s*$/);
-      edits.push({ start: loc.startOffset, end: loc.endOffset, text: lead + escText(tidy(value(raw))) + trail });
+      // A word joiner keeps an emptied text's place, so it can be filled in again later.
+      edits.push({ start: loc.startOffset, end: loc.endOffset, text: lead + (escText(tidy(v)) || "&#8288;") + trail });
     } else {
-      let v = value(raw);
       if (item.kind === "link") v = safeLink(v);
       if (item.kind === "image") v = imagePath(v);
       const text = `${item.name}="${escAttr(v)}"`;
@@ -130,41 +169,45 @@ export function applyChanges(source, changes, imagePath) {
       }
     }
   }
+  if (!changes.content) return replaceAll(source, edits);
 
-  if (!changes.order) return replaceAll(source, edits);
+  const scenes = p.sections.filter((s) => !s.block);
+  const sent = Array.isArray(changes.content) ? changes.content : [];
+  if (sent.filter((b) => b?.type === "Scene").map((b) => b.props?.id).join() !== scenes.map((s) => s.key).join()) {
+    throw new Problem(400, "Built-in sections can't be removed or reordered.");
+  }
+  let content;
+  const budget = { left: 300 };
+  try { content = sent.map((b) => (b.type === "Scene" ? { type: "Scene", props: { id: b.props.id } } : mapImages(cleanBlock(b, budget), imagePath))); }
+  catch (e) { if (e instanceof Problem) throw e; throw new Problem(400, "A block was not readable."); }
 
-  const known = new Map(p.sections.map((s) => [s.id, s]));
-  const order = changes.order;
-  if (!Array.isArray(order) || order.length > 60 || new Set(order).size !== order.length) throw new Problem(400, "The section order was not readable.");
-  const lockedBefore = p.sections.filter((s) => s.locked).map((s) => s.id).join();
-  if (order.filter((id) => known.get(id)?.locked).join() !== lockedBefore) throw new Problem(400, "Built-in sections can't be removed or reordered.");
-
-  // Each section keeps the comments and spacing written just before it.
+  // Each built-in section keeps the comments written just before it.
   const chunks = new Map();
-  let at = null;
+  const start = p.sections[0].node.sourceCodeLocation.startOffset;
+  let at = start;
   for (const s of p.sections) {
     const loc = s.node.sourceCodeLocation;
-    if (at === null) at = loc.startOffset;
-    chunks.set(s.id, replaceAll(source, edits, at, loc.endOffset).trim());
+    if (!s.block) chunks.set(s.key, replaceAll(source, edits, at, loc.endOffset).trim());
     at = loc.endOffset;
   }
-  const start = p.sections[0].node.sourceCodeLocation.startOffset, end = at;
-  const middle = order.map((id) => {
-    if (chunks.has(id)) return chunks.get(id);
-    const a = changes.added?.[id];
-    if (!a || !Object.hasOwn(TYPES, a.type)) throw new Problem(400, "A new section was not readable.");
-    const values = Object.fromEntries(TYPES[a.type].fields.map((f) => {
-      const v = value(a.values?.[f.k] ?? "");
-      return [f.k, f.type === "image" && v ? imagePath(v) : v];
-    }));
-    return sectionHtml(a.type, values);
-  }).join("\n\n    ");
-  // An older version brought back from History may not load the styles for added sections yet.
-  if (Object.keys(changes.added || {}).length && !source.includes("css/sections.css")) {
-    const at = source.search(/<\/head>/i);
-    edits.push({ start: at, end: at, text: '  <link rel="stylesheet" href="css/sections.css">\n' });
+  setImageResolver((v) => (/^(assets\/|https:\/\/|upload:)/.test(v || "") ? v : ""));
+  const parts = content.map((b) => (b.type === "Scene" ? chunks.get(b.props.id)
+    : `<div data-added="${b.type}">${renderToStaticMarkup(createElement(BlockView, { item: b }))}</div>`));
+  const hasBlocks = content.some((b) => b.type !== "Scene");
+  if (p.store) {
+    const loc = p.store.sourceCodeLocation;
+    const lead = source.slice(0, loc.startOffset).match(/\s*$/)[0].length;
+    edits.push({ start: loc.startOffset - lead, end: loc.endOffset, text: "" });
   }
-  return replaceAll(source, edits, 0, start) + middle + replaceAll(source, edits, end);
+  if (hasBlocks) {
+    parts.push(`<script type="application/json" id="${DATA_ID}">${JSON.stringify(content).replace(/</g, "\\u003c")}</script>`);
+    // An older version brought back from History may not load the block styles yet.
+    if (!source.includes("css/sections.css")) {
+      const end = source.search(/<\/head>/i);
+      edits.push({ start: end, end, text: '  <link rel="stylesheet" href="css/sections.css">\n' });
+    }
+  }
+  return replaceAll(source, edits, 0, start) + parts.join("\n\n    ") + replaceAll(source, edits, at);
 }
 
 // ---------- colors ----------
